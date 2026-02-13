@@ -1,0 +1,274 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Rocket, Star, Trophy, AlertTriangle, Play, RefreshCw, CheckCircle, Timer, GraduationCap } from 'lucide-react';
+
+const MathOdyssey = () => {
+  // --- STATE PERMAINAN ---
+  const [gameState, setGameState] = useState('welcome'); // welcome, playing, levelSummary, certificate
+  const [playerName, setPlayerName] = useState('');
+  const [currentLevel, setCurrentLevel] = useState(1);
+  const [totalScore, setTotalScore] = useState(0);
+  const [levelScore, setLevelScore] = useState(0);
+  const [questionCount, setQuestionCount] = useState(0);
+  const [question, setQuestion] = useState(null);
+  const [userAnswer, setUserAnswer] = useState('');
+  const [feedback, setFeedback] = useState(null); // 'correct', 'wrong'
+  const [isRemedial, setIsRemedial] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(0);
+  const [isMeteor, setIsMeteor] = useState(false);
+  const [highestBadge, setHighestBadge] = useState('');
+
+  const timerRef = useRef(null);
+  const maxQuestions = isRemedial ? 5 : 10;
+  const passingScore = isRemedial ? 30 : 70;
+
+  // --- GENERATOR SOAL ---
+  const generateQuestion = (level, count) => {
+    let num1, num2, operator, text, correctAns;
+    // Cek apakah soal meteor (soal ke 3, 6, 9)
+    const meteorMode = !isRemedial && [2, 5, 8].includes(count);
+    
+    if (level === 1) { // Planet Merah: Penjumlahan & Pengurangan
+      operator = Math.random() > 0.5 ? '+' : '-';
+      num1 = Math.floor(Math.random() * 20) + 1;
+      num2 = Math.floor(Math.random() * 15) + 1;
+      if (operator === '-' && num1 < num2) [num1, num2] = [num2, num1];
+      correctAns = operator === '+' ? num1 + num2 : num1 - num2;
+      text = `${num1} ${operator} ${num2} = ?`;
+    } else if (level === 2) { // Planet Cincin: Perkalian
+      num1 = Math.floor(Math.random() * 10) + 1;
+      num2 = Math.floor(Math.random() * 10) + 1;
+      correctAns = num1 * num2;
+      text = `${num1} × ${num2} = ?`;
+    } else { // Lubang Hitam: Campuran & Cerita
+      const isStory = Math.random() > 0.6;
+      if (isStory) {
+        const stories = [
+          { t: `Ada ${num1 = Math.floor(Math.random()*10)+5} astronot di stasiun, datang lagi ${num2 = Math.floor(Math.random()*5)+2}. Total?`, a: num1 + num2 },
+          { t: `Sebuah roket membawa ${num1 = 5} box. Tiap box berisi ${num2 = Math.floor(Math.random()*6)+2} robot. Total robot?`, a: num1 * num2 },
+          { t: `Misi butuh ${num1 = 20} liter bahan bakar. Tersisa ${num2 = Math.floor(Math.random()*10)+5} liter. Kurang berapa?`, a: num1 - num2 }
+        ];
+        const pick = stories[Math.floor(Math.random()*stories.length)];
+        text = pick.t;
+        correctAns = pick.a;
+      } else {
+        num1 = Math.floor(Math.random() * 25) + 5;
+        num2 = Math.floor(Math.random() * 10) + 2;
+        operator = Math.random() > 0.5 ? '+' : '×';
+        correctAns = operator === '+' ? num1 + num2 : num1 * num2;
+        text = `${num1} ${operator === '×' ? '×' : '+'} ${num2} = ?`;
+      }
+    }
+
+    setQuestion({ text, correctAns });
+    setIsMeteor(meteorMode);
+    if (meteorMode) setTimeLeft(15);
+    setFeedback(null);
+    setUserAnswer('');
+  };
+
+  // --- LOGIKA TIMER ---
+  useEffect(() => {
+    if (isMeteor && timeLeft > 0 && !feedback) {
+      timerRef.current = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
+    } else if (isMeteor && timeLeft === 0 && !feedback) {
+      handleAnswer(true);
+    }
+    return () => clearTimeout(timerRef.current);
+  }, [timeLeft, isMeteor, feedback]);
+
+  // --- HANDLERS ---
+  const startLevel = (lvl, remedial = false) => {
+    setCurrentLevel(lvl);
+    setIsRemedial(remedial);
+    setQuestionCount(0);
+    setLevelScore(0);
+    setGameState('playing');
+    generateQuestion(lvl, 0);
+  };
+
+  const handleAnswer = (timeout = false) => {
+    const isCorrect = !timeout && parseInt(userAnswer) === question.correctAns;
+    let points = 0;
+
+    if (isCorrect) {
+      points = isMeteor ? 20 : 10;
+      setFeedback('correct');
+    } else {
+      setFeedback('wrong');
+    }
+
+    setLevelScore(prev => prev + points);
+    setTotalScore(prev => prev + points);
+
+    setTimeout(() => {
+      if (questionCount + 1 < maxQuestions) {
+        setQuestionCount(prev => prev + 1);
+        generateQuestion(currentLevel, questionCount + 1);
+      } else {
+        setGameState('levelSummary');
+      }
+    }, 1500);
+  };
+
+  const proceedNext = () => {
+    if (levelScore >= passingScore) {
+      if (currentLevel === 1) setHighestBadge('Kadet Angkasa');
+      if (currentLevel === 2) setHighestBadge('Kapten Pilot');
+      if (currentLevel === 3) {
+        if (totalScore >= 250) setHighestBadge('Pahlawan Galaksi');
+        setGameState('certificate');
+      } else {
+        startLevel(currentLevel + 1, false);
+      }
+    } else {
+      startLevel(currentLevel, true);
+    }
+  };
+
+  // --- UI RENDER ---
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 flex flex-col items-center justify-center overflow-hidden">
+      
+      {/* 1. START SCREEN */}
+      {gameState === 'welcome' && (
+        <div className="max-w-md w-full bg-slate-900 border-2 border-cyan-500 rounded-3xl p-8 text-center shadow-[0_0_30px_rgba(6,182,212,0.3)]">
+          <Rocket className="w-16 h-16 mx-auto text-cyan-400 mb-4 animate-bounce" />
+          <h1 className="text-4xl font-black mb-2 bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent">MATH ODYSSEY</h1>
+          <p className="text-slate-400 mb-8">Perbaiki pesawatmu dan kembali ke Bumi!</p>
+          <input 
+            type="text" 
+            placeholder="Masukkan Nama Kadet..." 
+            className="w-full bg-slate-800 border border-slate-700 rounded-xl p-4 mb-6 focus:ring-2 focus:ring-cyan-500 outline-none"
+            value={playerName}
+            onChange={(e) => setPlayerName(e.target.value)}
+          />
+          <button 
+            disabled={!playerName}
+            onClick={() => startLevel(1)}
+            className="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-2"
+          >
+            <Play size={20} /> MULAI MISI
+          </button>
+        </div>
+      )}
+
+      {/* 2. PLAYING SCREEN */}
+      {gameState === 'playing' && (
+        <div className="max-w-2xl w-full">
+          <div className="flex justify-between items-end mb-6">
+            <div>
+              <p className="text-cyan-500 text-xs font-bold tracking-widest uppercase">Level {currentLevel}: {currentLevel === 1 ? 'Planet Merah' : currentLevel === 2 ? 'Planet Cincin' : 'Lubang Hitam'}</p>
+              <h2 className="text-2xl font-bold">{isRemedial ? 'Misi Perbaikan 🛠️' : 'Misi Utama 🚀'}</h2>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-slate-500">Energy Cells</p>
+              <p className="text-2xl font-mono font-bold text-yellow-400">{totalScore}</p>
+            </div>
+          </div>
+
+          <div className={`bg-slate-900 border-2 rounded-3xl p-10 relative transition-all ${isMeteor ? 'border-red-500 shadow-[0_0_20px_rgba(239,68,68,0.3)]' : 'border-slate-800'}`}>
+            {isMeteor && (
+              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-red-600 text-white px-4 py-1 rounded-full text-xs font-black flex items-center gap-2 animate-pulse">
+                <Timer size={14} /> METEOR SHOWER! {timeLeft}s
+              </div>
+            )}
+
+            <div className="text-center mb-10">
+              <p className="text-slate-500 mb-4 text-sm uppercase tracking-tighter">Soal {questionCount + 1} dari {maxQuestions}</p>
+              <h3 className="text-4xl md:text-5xl font-bold mb-8 leading-tight">{question?.text}</h3>
+              
+              <div className="relative max-w-[200px] mx-auto">
+                <input 
+                  type="number"
+                  autoFocus
+                  className={`w-full bg-slate-800 border-2 rounded-2xl p-4 text-3xl text-center outline-none transition-all ${feedback === 'correct' ? 'border-green-500 bg-green-500/10' : feedback === 'wrong' ? 'border-red-500 bg-red-500/10' : 'border-slate-700 focus:border-cyan-500'}`}
+                  value={userAnswer}
+                  onChange={(e) => setUserAnswer(e.target.value)}
+                  onKeyPress={(e) => e.key === 'Enter' && !feedback && handleAnswer()}
+                  disabled={!!feedback}
+                />
+                {feedback === 'correct' && <CheckCircle className="absolute -right-12 top-1/2 -translate-y-1/2 text-green-500 w-8 h-8" />}
+              </div>
+            </div>
+
+            <button 
+              onClick={() => handleAnswer()}
+              disabled={!userAnswer || !!feedback}
+              className="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-30 py-4 rounded-xl font-bold transition-all"
+            >
+              KONFIRMASI JAWABAN
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 3. SUMMARY SCREEN */}
+      {gameState === 'levelSummary' && (
+        <div className="max-w-md w-full bg-slate-900 border-2 border-slate-800 rounded-3xl p-8 text-center">
+          {levelScore >= passingScore ? (
+            <>
+              <div className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
+                <Trophy className="text-green-500 w-10 h-10" />
+              </div>
+              <h2 className="text-3xl font-bold mb-2">Level Selesai!</h2>
+              <p className="text-slate-400 mb-6">Kamu mengumpulkan <span className="text-white font-bold">{levelScore}</span> Energy Cells di planet ini.</p>
+              <div className="bg-slate-800 rounded-xl p-4 mb-8 flex items-center gap-4 text-left">
+                <div className="p-2 bg-yellow-500/20 rounded-lg"><Star className="text-yellow-500" /></div>
+                <div>
+                  <p className="text-xs text-slate-500 font-bold uppercase">Lencana Baru</p>
+                  <p className="font-bold text-yellow-400">{currentLevel === 1 ? 'Kadet Angkasa' : currentLevel === 2 ? 'Kapten Pilot' : 'Pahlawan Galaksi'}</p>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="w-20 h-20 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
+                <AlertTriangle className="text-red-500 w-10 h-10" />
+              </div>
+              <h2 className="text-3xl font-bold mb-2">Energi Kurang!</h2>
+              <p className="text-slate-400 mb-8">Poinmu ({levelScore}) di bawah standar 70. Kamu harus melakukan perbaikan sistem.</p>
+            </>
+          )}
+          <button 
+            onClick={proceedNext}
+            className="w-full bg-white text-slate-900 font-black py-4 rounded-xl hover:bg-slate-200 transition-all uppercase tracking-widest"
+          >
+            {levelScore >= passingScore ? 'Lanjut Perjalanan' : 'Mulai Remedial'}
+          </button>
+        </div>
+      )}
+
+      {/* 4. CERTIFICATE SCREEN */}
+      {gameState === 'certificate' && (
+        <div className="max-w-2xl w-full bg-white text-slate-900 rounded-none p-12 shadow-2xl border-[16px] border-double border-slate-900 relative">
+          <div className="absolute top-4 left-4 right-4 bottom-4 border border-slate-300 pointer-events-none"></div>
+          <div className="text-center relative z-10">
+            <GraduationCap className="w-16 h-16 mx-auto mb-6 text-slate-800" />
+            <h1 className="text-sm font-black tracking-[0.5em] text-slate-500 mb-4 uppercase">Sertifikat Kelulusan</h1>
+            <p className="font-serif italic text-lg mb-8">Diberikan dengan bangga kepada:</p>
+            <h2 className="text-5xl font-black mb-8 border-b-2 border-slate-900 inline-block px-8 pb-2">{playerName}</h2>
+            <p className="max-w-md mx-auto mb-10 text-slate-600 leading-relaxed">
+              Telah berhasil menaklukkan <span className="font-bold">Math Odyssey</span> melewati 3 sistem planet berbahaya dan mengumpulkan total 
+              <span className="font-black text-2xl px-2"> {totalScore} </span> Energy Cells.
+            </p>
+            <div className="flex justify-center gap-12 mb-12">
+              <div className="text-center">
+                <p className="text-[10px] uppercase font-bold text-slate-400 mb-2">Pangkat Tertinggi</p>
+                <div className="bg-slate-900 text-white px-6 py-2 rounded-full font-black text-sm uppercase">{highestBadge}</div>
+              </div>
+            </div>
+            <button 
+              onClick={() => window.location.reload()}
+              className="print:hidden text-xs text-slate-400 hover:text-slate-900 transition-colors uppercase font-bold tracking-tighter"
+            >
+              Ulangi Simulasi Permainan
+            </button>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};
+
+export default MathOdyssey;
